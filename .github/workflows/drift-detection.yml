@@ -1,0 +1,55 @@
+name: drift-detection
+
+# A scheduled plan catches console changes before the next real apply does.
+# This job does nothing until the repository is wired to a real environment
+# (see README.md), so a fresh fork does not get a red build every night.
+on:
+  schedule:
+    - cron: "17 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$ARM_CLIENT_ID" ]; then
+            echo "Azure OIDC variables are not configured; skipping drift plan."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.configured == 'true'
+
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.config.outputs.configured == 'true'
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Plan and report drift
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          terraform init
+          set +e
+          terraform plan -detailed-exitcode -no-color -input=false
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::warning::Drift detected. Review the plan above: codify the change, or revert it on purpose. Do not auto-apply."
+            exit 1
+          fi
+          exit "$code"
