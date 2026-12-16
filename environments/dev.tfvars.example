@@ -1,0 +1,18 @@
+# Copy to dev.tfvars and adjust. Never commit a real .tfvars file.
+project_name = "aks-platform"
+environment  = "dev"
+location     = "eastus"
+
+# Pin this once you know the version your workloads were tested on.
+# kubernetes_version = "1.30"
+
+system_node_vm_size   = "Standard_D4s_v5"
+system_node_min_count = 2
+system_node_max_count = 5
+
+acr_sku            = "Standard"
+log_retention_days = 30
+
+tags = {
+  owner = "platform"
+}
