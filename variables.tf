@@ -68,6 +68,34 @@ variable "system_node_max_count" {
   default     = 5
 }
 
+variable "user_node_vm_size" {
+  description = "VM size for the AKS user node pool, where application workloads run."
+  type        = string
+  default     = "Standard_D4s_v5"
+}
+
+variable "user_node_min_count" {
+  description = "Minimum node count for the user node pool autoscaler. Zero lets it scale to nothing when idle."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.user_node_min_count >= 0
+    error_message = "user_node_min_count must be zero or more."
+  }
+}
+
+variable "user_node_max_count" {
+  description = "Maximum node count for the user node pool autoscaler. Must be at least user_node_min_count."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.user_node_max_count >= 1
+    error_message = "user_node_max_count must be at least 1."
+  }
+}
+
 variable "acr_sku" {
   description = "Container registry SKU. Premium is required for private endpoints and geo-replication."
   type        = string

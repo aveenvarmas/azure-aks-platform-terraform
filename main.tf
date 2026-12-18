@@ -89,14 +89,17 @@ resource "azurerm_kubernetes_cluster" "platform" {
   azure_policy_enabled      = true
 
   default_node_pool {
-    name                = "system"
-    vm_size             = var.system_node_vm_size
-    vnet_subnet_id      = azurerm_subnet.aks.id
-    enable_auto_scaling = true
-    min_count           = var.system_node_min_count
-    max_count           = var.system_node_max_count
-    os_disk_size_gb     = 64
-    zones               = ["1", "2", "3"]
+    name = "system"
+    # Taints the system pool CriticalAddonsOnly, so application pods land
+    # on the user pool below instead of competing with cluster addons.
+    only_critical_addons_enabled = true
+    vm_size                      = var.system_node_vm_size
+    vnet_subnet_id               = azurerm_subnet.aks.id
+    enable_auto_scaling          = true
+    min_count                    = var.system_node_min_count
+    max_count                    = var.system_node_max_count
+    os_disk_size_gb              = 64
+    zones                        = ["1", "2", "3"]
 
     upgrade_settings {
       max_surge = "33%"
@@ -128,6 +131,44 @@ resource "azurerm_kubernetes_cluster" "platform" {
       # The autoscaler owns node count after creation.
       default_node_pool[0].node_count,
     ]
+  }
+}
+
+# Application workloads get their own pool: it can scale, upgrade, and be
+# resized without touching the system pool, and a noisy workload cannot
+# starve CoreDNS or the other cluster addons.
+resource "azurerm_kubernetes_cluster_node_pool" "user" {
+  name                  = "user"
+  kubernetes_cluster_id = azurerm_kubernetes_cluster.platform.id
+  vm_size               = var.user_node_vm_size
+  vnet_subnet_id        = azurerm_subnet.aks.id
+  mode                  = "User"
+  os_type               = "Linux"
+  enable_auto_scaling   = true
+  min_count             = var.user_node_min_count
+  max_count             = var.user_node_max_count
+  os_disk_size_gb       = 64
+  zones                 = ["1", "2", "3"]
+  tags                  = local.common_tags
+
+  node_labels = {
+    workload = "user"
+  }
+
+  upgrade_settings {
+    max_surge = "33%"
+  }
+
+  lifecycle {
+    ignore_changes = [
+      # The autoscaler owns node count after creation.
+      node_count,
+    ]
+
+    precondition {
+      condition     = var.user_node_max_count >= var.user_node_min_count
+      error_message = "user_node_max_count must be at least user_node_min_count."
+    }
   }
 }
 

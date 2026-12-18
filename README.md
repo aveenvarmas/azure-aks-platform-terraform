@@ -2,8 +2,8 @@
 
 A portfolio / reference implementation of the AKS platform layer I would
 start a team on: one resource group, a properly sized VNet, AKS with managed
-identity and workload identity, a container registry the kubelet can pull
-from without admin credentials, Key Vault with RBAC, and Log Analytics wired
+identity, workload identity, and separate system and user node pools, a
+container registry the kubelet can pull from without admin credentials, Key Vault with RBAC, and Log Analytics wired
 in from day one.
 
 It is deliberately one flat root module, not a framework. For a platform this
@@ -19,7 +19,7 @@ flowchart TB
             aks_subnet["snet-aks /22<br/>nodes + Azure CNI pod IPs"]
             pe_subnet["snet-private-endpoints /24"]
         end
-        aks["AKS<br/>system-assigned identity<br/>OIDC + workload identity<br/>Azure Policy"]
+        aks["AKS<br/>system pool (critical addons only) + user pool<br/>system-assigned identity<br/>OIDC + workload identity<br/>Azure Policy"]
         acr["Container Registry<br/>admin user disabled"]
         kv["Key Vault<br/>RBAC, purge protection"]
         log["Log Analytics"]
@@ -34,7 +34,7 @@ flowchart TB
 
 | File | Purpose |
 | --- | --- |
-| `main.tf` | Resource group, VNet/subnets, AKS, ACR, Key Vault, Log Analytics, AcrPull role assignment |
+| `main.tf` | Resource group, VNet/subnets, AKS with system and user node pools, ACR, Key Vault, Log Analytics, AcrPull role assignment |
 | `variables.tf` | Typed, validated inputs with sane dev defaults |
 | `outputs.tf` | Cluster name, OIDC issuer, registry login server, and the IDs other tooling needs |
 | `versions.tf` | Pinned Terraform and azurerm provider versions |
@@ -78,7 +78,13 @@ names in the repo.
   pods real VNet IPs, so the AKS subnet is a /22 by default. Running out of
   pod IPs during a scale-out is a bad way to learn this.
 - **Autoscaler owns node count.** Terraform ignores `node_count` after
-  creation, otherwise every plan fights the autoscaler.
+  creation on both pools, otherwise every plan fights the autoscaler.
+- **System and user pools are separate.** The system pool is tainted
+  `CriticalAddonsOnly` (`only_critical_addons_enabled`), so application
+  pods schedule onto the user pool. That pool scales, upgrades, and can be
+  resized on its own, and a noisy workload cannot starve CoreDNS or the
+  other cluster addons. It is labelled `workload=user` if you want node
+  selectors to say so explicitly.
 - **Kubernetes version is nullable, on purpose.** Null takes the AKS default
   for a quick start. Pin it in your tfvars before running anything shared,
   and upgrade deliberately.
@@ -115,17 +121,18 @@ versions as your deploy pipeline, or you will chase phantom diffs.
 
 ## Cost notes
 
-The node pool dominates the bill: VM size, minimum count, and zones. Log
-Analytics ingestion is the quiet second line item, so watch container log
+The node pools dominate the bill: VM size, minimum count, and zones on
+both the system and user pools. The user pool minimum can go to zero for a
+dev cluster that sits idle overnight. Log Analytics ingestion is the quiet second line item, so watch container log
 volume before raising retention. Standard ACR and a standard Key Vault are
 small by comparison. For a throwaway dev cluster, drop the node size and
 minimum count, and destroy it outside working hours.
 
 ## What I would add next
 
-A user node pool separate from the system pool, private endpoints for Key
-Vault and ACR with private DNS, ingress and cert-manager delivered by GitOps
-(see my `kubernetes-gitops-delivery` repo), and policy assignments beyond
+Private endpoints for Key Vault and ACR with private DNS, ingress and
+cert-manager delivered by GitOps (see my `kubernetes-gitops-delivery`
+repo), and policy assignments beyond
 turning the Azure Policy add-on on.
 
 ## License

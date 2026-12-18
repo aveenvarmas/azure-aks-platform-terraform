@@ -10,6 +10,11 @@ system_node_vm_size   = "Standard_D4s_v5"
 system_node_min_count = 2
 system_node_max_count = 5
 
+# Workloads run here; the system pool is reserved for cluster addons.
+user_node_vm_size   = "Standard_D4s_v5"
+user_node_min_count = 1
+user_node_max_count = 5
+
 acr_sku            = "Standard"
 log_retention_days = 30
 

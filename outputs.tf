@@ -27,3 +27,8 @@ output "log_analytics_workspace_id" {
   description = "Resource ID of the Log Analytics workspace."
   value       = azurerm_log_analytics_workspace.platform.id
 }
+
+output "user_node_pool_name" {
+  description = "Name of the user node pool application workloads schedule onto."
+  value       = azurerm_kubernetes_cluster_node_pool.user.name
+}
